@@ -84,7 +84,7 @@ def test_missing_default(df_with_missings) -> None:
     bucketer = OrdinalCategoricalBucketer(max_n_categories=2, variables=["EDUCATION"])
     X["EDUCATION_trans"] = bucketer.fit_transform(X[["EDUCATION"]], y)
 
-    assert len(X["EDUCATION_trans"].unique()) == 3  # 2 + 1 for NAs
+    assert len(X["EDUCATION_trans"].unique()) == 4  # 2 + 1 for NAs + 1 for Other
     assert X[X["EDUCATION"].isnull()].shape[0] == X[X["EDUCATION_trans"] == -1].shape[0]
 
 
@@ -99,7 +99,7 @@ def test_missing_manual(df_with_missings) -> None:
     )
     X["EDUCATION_trans"] = bucketer.fit_transform(X[["EDUCATION"]], y)
 
-    assert len(X["EDUCATION_trans"].unique()) == 2
+    assert len(X["EDUCATION_trans"].unique()) == 3  # 2 (NAs go into bucket 0) + 1 for Other
     assert X[X["EDUCATION"].isnull()]["EDUCATION_trans"].sum() == 0
 
 
@@ -122,3 +122,21 @@ def test_missings():
     X_trans = ocb.fit_transform(X, y)
     assert buckets == [-1, 0, 1, 2]
     assert ocb.bucket_table("colour").shape[0] == 5
+
+
+@pytest.mark.parametrize("encoding_method", ["frequency", "ordered"])
+def test_max_n_categories_same_for_int_and_float(encoding_method) -> None:
+    """
+    An integer column becomes float when it has missings, that should not change the categories kept.
+    """
+    X = pd.DataFrame({"a": [2] * 50 + [1] * 30 + [3] * 10})
+    y = np.array([0] * 40 + [1] * 10 + [0] * 27 + [1] * 3 + [1] * 10)
+
+    maps = []
+    for dtype in ["int64", "float64"]:
+        bucketer = OrdinalCategoricalBucketer(max_n_categories=2, encoding_method=encoding_method)
+        bucketer.fit(X.astype(dtype), y)
+        maps.append(bucketer.features_bucket_mapping_.get("a").map)
+
+    assert len(maps[0]) == 2
+    assert maps[0] == maps[1]

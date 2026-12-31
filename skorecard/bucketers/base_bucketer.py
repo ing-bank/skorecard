@@ -197,8 +197,7 @@ class BaseBucketer(BaseEstimator, TransformerMixin, PlotBucketMethod, BucketTabl
         """
         # let's also treat infinite values as NA
         # scikit-learn's check_estimator might throw those at us
-        with pd.option_context("mode.use_inf_as_na", True):
-            flt = pd.isna(X).values
+        flt = (pd.isna(X) | X.isin([np.inf, -np.inf])).values
         X_out = X[~flt]
         if y is not None and len(y) > 0:
             y_out = y[~flt]

@@ -115,3 +115,41 @@ def test_missing_manual(df_with_missings) -> None:
     X["LIMIT_BAL_trans"] = bucketer.transform(X)["LIMIT_BAL"]
 
     assert X[np.isnan(X["LIMIT_BAL_trans"])]["LIMIT_BAL"].sum() == 0
+
+
+def test_fit_ignores_nan_and_inf() -> None:
+    """
+    Infinite values are left out of the fit, just like missing values.
+    """
+    rng = np.random.default_rng(42)
+    X = pd.DataFrame({"a": rng.normal(size=500)})
+    y = (X["a"] + rng.normal(size=500) > 0).astype(int).values
+    expected = DecisionTreeBucketer(max_n_bins=4, min_bin_size=0.05).fit(X, y)
+
+    X_extra = pd.concat([X, pd.DataFrame({"a": [np.nan, np.inf, -np.inf]})], ignore_index=True)
+    y_extra = np.append(y, [1, 0, 1])
+    result = DecisionTreeBucketer(max_n_bins=4, min_bin_size=0.05).fit(X_extra, y_extra)
+
+    assert len(expected.features_bucket_mapping_.get("a").map) > 0
+    assert result.features_bucket_mapping_.get("a").map == expected.features_bucket_mapping_.get("a").map
+
+
+@pytest.mark.parametrize("values", [[1.0, np.nan, np.inf, -np.inf], ["x", None, np.inf, -np.inf]])
+def test_filter_na_for_fit(values) -> None:
+    """
+    Missing and infinite values are filtered, for numeric and object columns.
+    """
+    X, y = DecisionTreeBucketer()._filter_na_for_fit(pd.Series(values), np.array([1, 0, 0, 0]))
+    assert X.tolist() == values[:1]
+    assert y.tolist() == [1]
+
+
+def test_bucket_table_passthrough_keeps_missings() -> None:
+    """
+    Missing values stay in the bucket table when missing_treatment is passthrough.
+    """
+    X = pd.DataFrame({"a": [1.0, 2.0, 3.0, 4.0] * 25 + [np.nan] * 7})
+    y = np.array([0, 0, 1, 1] * 25 + [1] * 7)
+    bucketer = DecisionTreeBucketer(max_n_bins=2, missing_treatment="passthrough").fit(X, y)
+
+    assert bucketer.bucket_table("a")["Count"].sum() == len(X)
