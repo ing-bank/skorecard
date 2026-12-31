@@ -88,7 +88,7 @@ def build_bucket_table(
         X_transform["Event"] = np.nan
 
     # If missing_treatment == passthrough, we reformat the bucket_id and un-do this later
-    X_transform["bucket_id"].fillna(31415926535, inplace=True)
+    X_transform["bucket_id"] = X_transform["bucket_id"].fillna(31415926535)
 
     stats = X_transform.groupby("bucket_id", as_index=False).agg(
         def_rate=pd.NamedAgg(column="Event", aggfunc="mean"),
